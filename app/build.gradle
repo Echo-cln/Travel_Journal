@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'cn.edu.scut.fieldatlas'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'cn.edu.scut.fieldatlas'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+}

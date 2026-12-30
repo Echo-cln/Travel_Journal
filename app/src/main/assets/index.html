@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://tile.openstreetmap.org https://api.open-meteo.com; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org data:; connect-src https://api.open-meteo.com; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<title>行野地图</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="mast">
+  <div class="brand"><div class="logo"><svg viewBox="0 0 40 40"><path d="M20 5c-7 0-12 5-12 12 0 9 12 18 12 18s12-9 12-18C32 10 27 5 20 5Z" fill="none" stroke="white" stroke-width="2.6"/><circle cx="20" cy="17" r="4" fill="white"/></svg></div><div><div class="brandname">行野地图</div><div class="brandmeta">FIELD ATLAS</div></div></div>
+  <button id="locate" class="locate"><span class="crosshair">◎</span> 定位</button>
+</header>
+<main>
+<section id="mapPage">
+  <div class="intro"><div class="eyebrow"><i></i> LBS 探索</div><h1>地图与天气</h1><p>选择地图上的位置，查看当地天气。</p></div>
+  <div class="mapframe">
+    <div id="map" role="application" aria-label="交互地图，拖动浏览，点击选择位置">
+      <div id="tiles"></div>
+      <div id="mapStatus">正在加载地图底图</div>
+      <div id="pin"><svg viewBox="0 0 36 47"><path d="M18 45S2 28 2 18a16 16 0 1 1 32 0C34 28 18 45 18 45Z" fill="#526da8" stroke="white" stroke-width="2.5"/><circle cx="18" cy="18" r="5" fill="white"/></svg></div>
+    </div>
+    <button id="places" class="places"><span>⌕</span> 地点列表</button>
+    <div class="zoom"><button id="plus" aria-label="放大">+</button><button id="minus" aria-label="缩小">−</button></div>
+    <div class="credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">报告问题</a></div>
+  </div>
+  <div class="selected"><div class="locicon">⌖</div><div class="placeinfo"><strong id="placeName">华南理工大学 · 五山</strong><small id="coords">23.15400° N, 113.34700° E</small></div><button id="save" class="save" aria-label="收藏地点">☆</button></div>
+  <section class="weather" aria-label="当前天气">
+    <div class="weatherhead"><span><i></i> 当前天气</span><button id="refresh" aria-label="刷新天气">↻</button></div>
+    <div class="weatherbody"><div><div class="temp" id="temp">—<em>°C</em></div><div id="condition">正在获取天气</div></div>
+    <svg class="weatherart" viewBox="0 0 110 86" aria-hidden="true"><g stroke="#ffe0ac" stroke-width="2.5" stroke-linecap="round"><path d="M66 6v8m0 46v8M35 37h-8m70 0h8M44 15l6 6m33 33 6 6m0-45-6 6M49 54l-6 6"/><circle cx="66" cy="37" r="19" fill="#ffe0ac" stroke="none"/></g><path d="M20 73c-11 0-15-8-15-15 0-9 8-16 18-16 4-13 15-20 28-18 11 2 18 10 20 20 13-1 21 6 21 15 0 9-7 14-18 14Z" fill="#ffcad3" stroke="#fff0f3" stroke-width="2"/></svg></div>
+    <div class="metrics"><div><small>相对湿度</small><b id="humidity">—</b></div><div><small>风速</small><b id="wind">—</b></div></div>
+    <div class="weatherfoot"><span id="updated">数据源 Open-Meteo</span><a href="https://open-meteo.com/">来源 ↗</a></div>
+  </section>
+</section>
+<section id="forecastPage" hidden><div class="intro"><div class="eyebrow"><i></i> WEATHER</div><h1>三日预报</h1><p id="forecastPlace"></p></div><div id="forecastList" class="list"></div><p class="source">天气数据来自 <a href="https://open-meteo.com/">Open-Meteo</a>，采用 CC BY 4.0 许可。</p></section>
+<section id="savedPage" hidden><div class="intro"><div class="eyebrow"><i></i> COLLECTION</div><h1>收藏地点</h1><p>收藏地图上的位置，方便下次查看。</p></div><div id="savedList" class="list"></div></section>
+</main>
+<nav class="nav"><button data-page="mapPage" class="active"><span>⌖</span>地图</button><button data-page="forecastPage"><span>☼</span>预报</button><button data-page="savedPage"><span>☆</span>收藏</button></nav>
+<dialog id="placeDialog"><div class="dialoghead"><h2>选择地点</h2><button id="closeDialog" aria-label="关闭">×</button></div><p>广州示例地点，选择后跳转至地图。</p><div id="placeList" class="list"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
