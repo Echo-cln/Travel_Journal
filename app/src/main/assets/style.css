@@ -14,3 +14,6 @@
 .weatherfoot,.metrics small{color:#e0e7f7}
 .nav{background:#f9f9f9f5;border-color:#dce2ef}
 .nav button{color:#66758c}.nav button.active{background:#e3eafb;color:#405b94}
+
+/* Keep the core map usable when some of its network tiles fail. */
+.retry-map{position:absolute;z-index:4;left:12px;bottom:18px;padding:8px 11px;background:#fff;border:1px solid #dce2ef;border-radius:14px;color:#405b94;font-size:12px;box-shadow:0 2px 7px #20463029}

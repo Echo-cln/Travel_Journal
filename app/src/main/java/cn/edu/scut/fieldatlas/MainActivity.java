@@ -122,11 +122,14 @@ public class MainActivity extends Activity {
     }
 
     private void stopLocation() {
+        // Invalidate queued provider callbacks as well as unregistering the listener.
+        locationRequest++;
         if (listener != null) {
             try { manager.removeUpdates(listener); } catch (SecurityException ignored) { }
             listener = null;
         }
         if (timeout != null) main.removeCallbacks(timeout);
+        timeout = null;
     }
 
     private void startLocation() {

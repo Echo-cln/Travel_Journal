@@ -56,7 +56,14 @@ function updateMapStatus() {
   const states=[...tiles.values()].map(i=>i.dataset.state);
   $("mapStatus").hidden=states.some(s=>s==="ok");
   $("mapStatus").textContent=states.length && states.every(s=>s==="error") ? "底图加载失败，请检查网络" : "正在加载地图底图";
+  $("retryMap").hidden=!states.some(s=>s==="error");
 }
+$("retryMap").onclick=()=>{
+  for (const [key,img] of tiles) {
+    if (img.dataset.state === "error") { img.remove(); tiles.delete(key); }
+  }
+  drawMap();
+};
 function coordinateText(p) {
   return Math.abs(p.lat).toFixed(5)+"° "+(p.lat>=0?"N":"S")+", "+Math.abs(p.lon).toFixed(5)+"° "+(p.lon>=0?"E":"W");
 }
@@ -126,8 +133,8 @@ window.onWeather = function(raw) {
   }
   $("temp").innerHTML=Math.round(c.temperature_2m)+'<em>°C</em>';
   $("condition").textContent=condition(c.weather_code);
-  $("humidity").textContent=c.relative_humidity_2m+"%";
-  $("wind").textContent=c.wind_speed_10m+" km/h";
+  $("humidity").textContent=c.relative_humidity_2m == null ? "—" : c.relative_humidity_2m+"%";
+  $("wind").textContent=c.wind_speed_10m == null ? "—" : c.wind_speed_10m+" km/h";
   $("updated").textContent="预报时刻 "+String(c.time).replace("T"," ");
   forecast=data.daily; renderForecast();
 };
@@ -143,7 +150,10 @@ function row(title,sub,action,tail) {
 function renderForecast() {
   $("forecastPlace").textContent=selected.name || "地图选点";
   const list=$("forecastList");list.replaceChildren();
-  if(!forecast) {list.append(row("暂无预报","请返回地图刷新天气。"));return;}
+  if(!forecast || !Array.isArray(forecast.time) || !Array.isArray(forecast.weather_code) ||
+     !Array.isArray(forecast.temperature_2m_min) || !Array.isArray(forecast.temperature_2m_max)) {
+    list.append(row("暂无预报","请返回地图刷新天气。"));return;
+  }
   forecast.time.forEach((date,i)=>list.append(row(i===0?"今天":date,date+" · "+condition(forecast.weather_code[i]),null,
     Math.round(forecast.temperature_2m_min[i])+"° / "+Math.round(forecast.temperature_2m_max[i])+"°")));
 }
