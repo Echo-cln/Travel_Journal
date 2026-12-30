@@ -17,3 +17,20 @@
 
 /* Keep the core map usable when some of its network tiles fail. */
 .retry-map{position:absolute;z-index:4;left:12px;bottom:18px;padding:8px 11px;background:#fff;border:1px solid #dce2ef;border-radius:14px;color:#405b94;font-size:12px;box-shadow:0 2px 7px #20463029}
+/* Shared travel palette selected by the user. */
+:root{background:#FAF9F5;color:#35465C;--ink:#35465C;--muted:#67768a;--green:#466d91;--line:#d9e0e5;--rose:#C38FAD;--pink:#E9C6CE;--mist:#C7D7E7;--lake:#93BAD9;--sage:#9BB27B;--sun:#CFC987}
+.mast,.nav{background:#FAF9F5}.logo{background:var(--lake)}.eyebrow,.brandmeta,.locate{color:var(--green)}.eyebrow i{background:var(--rose)}
+.mapframe{height:clamp(280px,40vh,430px);border-color:var(--mist)}.locicon{background:var(--mist)}.save{background:#f8eaf0;color:#905778}
+.weather{background:linear-gradient(120deg,#51789d,#7198bd);color:#fff}.weatherhead i{background:var(--sun)}.weatherfoot{flex-wrap:wrap}.nav button.active{background:var(--mist);color:#35465C}.nav button{color:var(--muted)}
+.visit-button,.primary{background:var(--pink);color:#65445c;border-radius:13px;padding:11px 13px;font-weight:650;white-space:nowrap}.primary{background:var(--lake);color:#263e57;width:100%}
+#visitPins{position:absolute;inset:0;pointer-events:none;z-index:3}.footpin{position:absolute;pointer-events:auto;transform:translate(-50%,-100%);background:#FAF9F5;border:2px solid var(--sage);border-radius:16px;padding:5px 8px;box-shadow:0 2px 8px #35465c35;font-size:18px;animation:pop-in .25s ease-out}
+@keyframes pop-in{from{opacity:.3;scale:.65}to{opacity:1;scale:1}}
+.search-form,.journal-toolbar{display:flex;gap:9px;align-items:center;margin:10px 0 16px}.search-form input,.visit-form input,.visit-form textarea,.journal-toolbar select{min-width:0;flex:1;padding:11px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink);font:inherit}.search-form button{background:var(--mist);padding:10px 15px;border-radius:12px}
+.hourly{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;padding-bottom:6px}.hourly .row{flex:0 0 88px;display:grid;text-align:center;justify-items:center;padding:12px 5px}.sun-times{margin:12px 0;color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--mist);padding:16px;border-radius:20px;text-align:center}.stats b{display:block;font-size:24px}.stats small{color:#35465c}
+.visit-form{display:grid;gap:12px;margin-top:12px}.visit-form label{display:grid;gap:5px;font-size:13px;color:var(--muted)}.visit-form input,.visit-form textarea{width:100%}
+dialog{background:var(--warm,#FAF9F5);max-height:85vh;overflow:auto}.stickers{display:flex;flex-wrap:wrap;gap:6px}.stickers button{border:1px solid var(--line);border-radius:18px;background:#fff;padding:7px 10px;font-size:13px}.stickers button[aria-pressed=true]{background:var(--pink);border-color:var(--rose)}
+.photos{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.photos img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px}.photo-cell{position:relative}.photo-cell button{position:absolute;top:4px;right:4px;background:#fff;border-radius:20px;padding:5px 10px}
+.visit-card{background:white;border:1px solid var(--line);border-radius:20px;padding:15px;display:grid;gap:9px}.visit-card h2{font-size:19px;margin:0}.visit-card p{white-space:pre-wrap;overflow-wrap:anywhere}.visit-card .actions{display:flex;flex-wrap:wrap;gap:7px}.visit-card .actions button{background:var(--mist);padding:8px 12px;border-radius:10px}.visit-card .tag-line{color:#73576a;font-size:13px}
+
+.weather-symbol{font-size:52px;line-height:1}.weatherfoot{font-size:11px}.mapframe{height:clamp(245px,36vh,380px)}.selected{flex-wrap:wrap}.placeinfo{min-width:100px}.nav button{min-height:48px}.visit-form button:disabled{opacity:.5}

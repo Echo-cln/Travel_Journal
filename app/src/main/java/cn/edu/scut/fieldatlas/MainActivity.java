@@ -15,6 +15,15 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import org.json.JSONObject;
+import java.net.URLEncoder;
+import android.content.Intent;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.graphics.Bitmap;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -31,30 +40,50 @@ public class MainActivity extends Activity {
     private LocationListener listener;
     private Runnable timeout;
     private int locationRequest;
+    private JournalStore journal;
+    private ValueCallback<Uri[]> fileCallback;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(249, 249, 249));
-        getWindow().setNavigationBarColor(Color.rgb(249, 249, 249));
+        getWindow().setStatusBarColor(Color.rgb(250, 249, 245));
+        getWindow().setNavigationBarColor(Color.rgb(250, 249, 245));
         getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         manager = (LocationManager) getSystemService(LOCATION_SERVICE);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setUserAgentString("FieldAtlas-Android-Lab/1.0 " + web.getSettings().getUserAgentString());
+        web.getSettings().setUserAgentString("TravelJournal-Android-Lab/2.0 " + web.getSettings().getUserAgentString());
         web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setAllowContentAccess(true);
         web.getSettings().setAllowFileAccess(true);
         web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // External links open outside the bridge-enabled WebView.
-                if (request.isForMainFrame() && !"file".equals(request.getUrl().getScheme())) {
-                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, request.getUrl())); }
+                if (request.isForMainFrame() && !"file:///android_asset/index.html".equals(request.getUrl().toString())) {
+                    try { if ("https".equals(request.getUrl().getScheme())) startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl())); }
                     catch (Exception ignored) { }
                     return true;
                 }
                 return false;
+            }
+        });
+        journal = new JournalStore(this);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.setType("image/*");
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(intent, 21);
+                    return true;
+                } catch (Exception e) {
+                    fileCallback.onReceiveValue(null);
+                    fileCallback = null;
+                    return true;
+                }
             }
         });
         web.addJavascriptInterface(new Bridge(), "FieldBridge");
@@ -78,12 +107,13 @@ public class MainActivity extends Activity {
                 try {
                     String address = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
                             + "&longitude=" + lon
-                            + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-                            + "&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=3";
+                            + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,apparent_temperature"
+                            + "&hourly=temperature_2m,weather_code,precipitation_probability"
+                            + "&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset&timezone=auto&forecast_days=7";
                     connection = (HttpURLConnection) new URL(address).openConnection();
                     connection.setConnectTimeout(12000);
                     connection.setReadTimeout(12000);
-                    connection.setRequestProperty("User-Agent", "FieldAtlas-Android-Lab/1.0");
+                    connection.setRequestProperty("User-Agent", "TravelJournal-Android-Lab/2.0");
                     if (connection.getResponseCode() != 200) throw new java.io.IOException("HTTP error");
                     StringBuilder body = new StringBuilder();
                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), "UTF-8"))) {
@@ -98,6 +128,41 @@ public class MainActivity extends Activity {
                 }
                 try { result.put("id", requestId); } catch (Exception ignored) { }
                 callback("onWeather", result.toString());
+            });
+        }
+
+        // Search is submitted explicitly, so typing does not send network requests.
+        @JavascriptInterface public void search(String query, int requestId) {
+            if (query == null || query.trim().length() < 2 || query.length() > 120) return;
+            network.execute(() -> {
+                JSONObject result = new JSONObject();
+                HttpURLConnection c = null;
+                try {
+                    String address = "https://geocoding-api.open-meteo.com/v1/search?name="
+                            + URLEncoder.encode(query.trim(), "UTF-8") + "&count=10&language=zh&format=json";
+                    c = (HttpURLConnection) new URL(address).openConnection();
+                    c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                    c.setRequestProperty("User-Agent", "TravelJournal-Android-Lab/2.0");
+                    if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP error");
+                    StringBuilder body = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                        String line; while ((line = reader.readLine()) != null) body.append(line);
+                    }
+                    result.put("data", new JSONObject(body.toString()));
+                } catch (Exception e) {
+                    try { result.put("error", "地点搜索失败，请检查网络或手动选点"); } catch (Exception ignored) {}
+                } finally { if(c != null) c.disconnect(); }
+                try { result.put("id", requestId); } catch (Exception ignored) {}
+                callback("onSearch", result.toString());
+            });
+        }
+        @JavascriptInterface public String journalLoad() { return journal.load(); }
+        @JavascriptInterface public boolean journalSave(String json) { return journal.save(json); }
+
+        @JavascriptInterface public void takePhoto() {
+            runOnUiThread(() -> {
+                try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), 22); }
+                catch (Exception e) { callback("onCameraPhoto", ""); }
             });
         }
 
@@ -139,7 +204,7 @@ public class MainActivity extends Activity {
             @Override public void onLocationChanged(Location location) {
                 if (id != locationRequest) return;
                 stopLocation();
-                callback("onLocation", location.getLatitude() + "," + location.getLongitude());
+                callback("onLocation", location.getLatitude() + "," + location.getLongitude() + "," + location.getAccuracy());
             }
             @Override public void onStatusChanged(String p, int s, Bundle e) { }
             @Override public void onProviderEnabled(String p) { }
@@ -166,6 +231,34 @@ public class MainActivity extends Activity {
         main.postDelayed(timeout, 20000);
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 22) {
+            String encoded = "";
+            if (resultCode == RESULT_OK && data != null && data.getExtras() != null) {
+                Object value = data.getExtras().get("data");
+                if (value instanceof Bitmap) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    ((Bitmap)value).compress(Bitmap.CompressFormat.JPEG, 65, bytes);
+                    encoded = "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+                }
+            }
+            callback("onCameraPhoto", encoded);
+        }
+        if (requestCode == 21 && fileCallback != null) {
+            Uri[] uris = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = Math.min(6, data.getClipData().getItemCount());
+                    uris = new Uri[n];
+                    for (int i = 0; i < n; i++) uris[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) uris = new Uri[]{data.getData()};
+            }
+            fileCallback.onReceiveValue(uris);
+            fileCallback = null;
+        }
+    }
+
     @Override public void onBackPressed() {
         web.evaluateJavascript("window.handleBack && handleBack()", result -> {
             if (!"true".equals(result)) super.onBackPressed();
@@ -175,6 +268,8 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         stopLocation();
         network.shutdownNow();
+        if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
+        if (journal != null) journal.close();
         if (web != null) { web.removeJavascriptInterface("FieldBridge"); web.destroy(); web = null; }
         super.onDestroy();
     }

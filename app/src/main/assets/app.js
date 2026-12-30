@@ -7,7 +7,7 @@ const presets = [
   {name:"广州东站",lat:23.1503,lon:113.3231}
 ];
 let selected = {...presets[0]}, center = {...presets[0]}, zoom = 15;
-let requestId = 0, forecast = null, page = "mapPage", toastTimer;
+let requestId = 0, forecast = null, hours = null, currentTime = "", page = "mapPage", toastTimer;
 let saved = [];
 try { saved = JSON.parse(localStorage.getItem("fieldatlas.saved") || "[]"); if (!Array.isArray(saved)) saved = []; } catch (_) {}
 function toast(message) {
@@ -51,6 +51,7 @@ function drawMap() {
   if(dx< -256*n/2) dx+=256*n;
   $("pin").style.left=(w/2+dx)+"px"; $("pin").style.top=(h/2+p.y-c.y)+"px";
   updateMapStatus();
+  if(window.drawVisitPins) window.drawVisitPins();
 }
 function updateMapStatus() {
   const states=[...tiles.values()].map(i=>i.dataset.state);
@@ -78,7 +79,7 @@ function changeZoom(delta) {zoom=Math.max(3,Math.min(19,zoom+delta)); drawMap();
 $("plus").onclick=()=>changeZoom(1); $("minus").onclick=()=>changeZoom(-1);
 let gesture=null;
 $("map").addEventListener("pointerdown",e=>{
-  if(gesture) return;
+  if(gesture || e.target.closest(".footpin")) return;
   const c=project(center.lat,center.lon,zoom);
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,c,moved:false};
   $("map").setPointerCapture(e.pointerId);
@@ -101,6 +102,7 @@ $("map").addEventListener("pointerup",e=>{
 $("map").addEventListener("pointercancel",()=>gesture=null);
 window.addEventListener("resize",drawMap);
 function condition(code) {
+  if(!Number.isFinite(code)) return "未知天气";
   if(code===0) return "晴";
   if(code<=3) return ["","","多云","阴"][code] || "晴间多云";
   if(code===45||code===48) return "有雾";
@@ -112,31 +114,52 @@ function condition(code) {
   if(code>=95) return "雷雨";
   return "未知天气";
 }
+function weatherSymbol(code){if(code===0)return "☀️";if(code<=3)return "⛅";if(code===45||code===48)return "🌫️";if(code>=71&&code<=77||code===85||code===86)return "❄️";if(code>=95)return "⛈️";return Number.isFinite(code)?"🌧️":"—";}
+function fetchWithTimeout(url) {
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+  return fetch(url,{signal:controller.signal}).finally(()=>clearTimeout(timer));
+}
+const weatherKey=p=>"travel.weather."+p.lat.toFixed(3)+","+p.lon.toFixed(3);
 function loadWeather() {
   const id=++requestId, p={...selected};
-  forecast=null; $("temp").innerHTML='—<em>°C</em>';
+  forecast=null; hours=null; currentTime=""; $("weatherIcon").textContent=""; $("forecastSource").textContent="正在获取天气"; $("feels").textContent="体感 —"; $("temp").innerHTML='—<em>°C</em>';
   $("condition").textContent="正在获取天气"; $("humidity").textContent="—"; $("wind").textContent="—";
   $("updated").textContent="数据源 Open-Meteo"; renderForecast();
   if(window.FieldBridge) {FieldBridge.weather(p.lat,p.lon,id);return;}
   const url="https://api.open-meteo.com/v1/forecast?latitude="+p.lat+"&longitude="+p.lon+
-    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=3";
-  fetch(url,{signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok) throw Error();return r.json();})
+    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,apparent_temperature&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset&timezone=auto&forecast_days=7";
+  fetchWithTimeout(url).then(r=>{if(!r.ok) throw Error();return r.json();})
     .then(data=>onWeather(JSON.stringify({id,data}))).catch(()=>onWeather(JSON.stringify({id,error:"天气服务暂时不可用，请检查网络后重试"})));
 }
 window.onWeather = function(raw) {
   let result; try {result=JSON.parse(raw);} catch (_) {return;}
   if(result.id!==requestId) return;
-  const data=result.data,c=data && data.current;
+  let data=result.data, cached=false;
+  if(!data || !data.current) {
+    try {const item=JSON.parse(localStorage.getItem(weatherKey(selected)) || "null"); if(item){data=item.data;cached=true;}} catch(_){}
+  }
+  const c=data && data.current;
   if(!c || c.temperature_2m==null) {
     $("condition").textContent=result.error || "天气数据暂不可用";
-    $("updated").textContent="点击 ↻ 重试"; renderForecast(); return;
+    $("updated").textContent="点击 ↻ 重试"; $("forecastSource").textContent="天气暂不可用，请返回地图重试"; renderForecast(); return;
   }
+  if(!cached) try {
+    // Keep only the most recent 12 weather locations.
+    const keys=JSON.parse(localStorage.getItem("travel.weather.keys")||"[]").filter(k=>k!==weatherKey(selected));
+    keys.push(weatherKey(selected));
+    while(keys.length>12) localStorage.removeItem(keys.shift());
+    localStorage.setItem("travel.weather.keys",JSON.stringify(keys));
+    localStorage.setItem(weatherKey(selected),JSON.stringify({data}));
+  } catch(_){}
+  $("feels").textContent=c.apparent_temperature==null?"体感 —":"体感 "+Math.round(c.apparent_temperature)+"°C";
   $("temp").innerHTML=Math.round(c.temperature_2m)+'<em>°C</em>';
   $("condition").textContent=condition(c.weather_code);
   $("humidity").textContent=c.relative_humidity_2m == null ? "—" : c.relative_humidity_2m+"%";
   $("wind").textContent=c.wind_speed_10m == null ? "—" : c.wind_speed_10m+" km/h";
-  $("updated").textContent="预报时刻 "+String(c.time).replace("T"," ");
-  forecast=data.daily; renderForecast();
+  $("updated").textContent=(cached?"离线缓存 ":"预报时刻 ")+String(c.time).replace("T"," ");
+  $("forecastSource").textContent=(cached?"离线缓存 · ":"更新于 ")+String(c.time||"").replace("T"," ");
+  $("weatherIcon").textContent=weatherSymbol(c.weather_code);
+  forecast=data.daily; hours=data.hourly; currentTime=String(c.time||""); renderForecast();
 };
 $("refresh").onclick=loadWeather;
 function row(title,sub,action,tail) {
@@ -150,12 +173,18 @@ function row(title,sub,action,tail) {
 function renderForecast() {
   $("forecastPlace").textContent=selected.name || "地图选点";
   const list=$("forecastList");list.replaceChildren();
+  const hourly=$("hourlyList"); hourly.replaceChildren();
+  $("sunTimes").textContent="";
+  if(hours && Array.isArray(hours.time)) hours.time.map((t,i)=>({t,i})).filter(x=>x.t>=currentTime).slice(0,24).forEach(({t,i})=>{
+    hourly.append(row(t.slice(11),condition(hours.weather_code?.[i]),null, hours.temperature_2m?.[i]==null?"—":Math.round(hours.temperature_2m[i])+"°"));
+  });
+  if(forecast?.sunrise?.[0] && forecast?.sunset?.[0]) $("sunTimes").textContent="日出 "+forecast.sunrise[0].slice(11)+"   ·   日落 "+forecast.sunset[0].slice(11);
   if(!forecast || !Array.isArray(forecast.time) || !Array.isArray(forecast.weather_code) ||
      !Array.isArray(forecast.temperature_2m_min) || !Array.isArray(forecast.temperature_2m_max)) {
     list.append(row("暂无预报","请返回地图刷新天气。"));return;
   }
   forecast.time.forEach((date,i)=>list.append(row(i===0?"今天":date,date+" · "+condition(forecast.weather_code[i]),null,
-    Math.round(forecast.temperature_2m_min[i])+"° / "+Math.round(forecast.temperature_2m_max[i])+"°")));
+    (forecast.temperature_2m_min[i]==null?"—":Math.round(forecast.temperature_2m_min[i])+"°")+" / "+(forecast.temperature_2m_max[i]==null?"—":Math.round(forecast.temperature_2m_max[i])+"°"))));
 }
 function updateSave() {
   const exists=saved.some(p=>same(p,selected)); $("save").textContent=exists?"★":"☆";
@@ -180,16 +209,18 @@ function renderSaved() {
 }
 function showPage(id) {
   page=id;
-  ["mapPage","forecastPage","savedPage"].forEach(k=>$(k).hidden=k!==id);
+  ["mapPage","forecastPage","savedPage","journalPage"].forEach(k=>$(k).hidden=k!==id);
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===id));
   if(id==="mapPage") requestAnimationFrame(drawMap);
   if(id==="forecastPage") renderForecast();
   if(id==="savedPage") renderSaved();
+  if(id==="journalPage" && window.renderJournal) window.renderJournal();
   window.scrollTo(0,0);
 }
 document.querySelectorAll(".nav button").forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 $("places").onclick=()=>{
   const list=$("placeList");list.replaceChildren();
+  $("searchText").value=""; $("searchStatus").textContent="常用景点 · 也可直接点击地图选点"; searchId++;
   presets.forEach(p=>list.append(row(p.name,coordinateText(p),()=>{$("placeDialog").close();selectPlace(p);},"›")));
   $("placeDialog").showModal();
 };
@@ -199,14 +230,35 @@ $("locate").onclick=()=>{
   toast("浏览器预览请使用地点列表");
 };
 window.onLocation=raw=>{
-  const [lat,lon]=raw.split(",").map(Number);
+  const [lat,lon,accuracy]=raw.split(",").map(Number);
   if(!Number.isFinite(lat)||!Number.isFinite(lon)) return;
-  showPage("mapPage");selectPlace({lat,lon,name:"当前位置"});toast("定位成功");
+  showPage("mapPage");selectPlace({lat:Math.max(-85,Math.min(85,lat)),lon,name:"当前位置"});if(Number.isFinite(accuracy)) $("coords").textContent+=" · 精度约 "+Math.round(accuracy)+" m";toast("定位成功");
 };
 window.onLocationError=message=>toast(message);
 window.handleBack=()=>{
+  if($("visitDialog").open) { if(!$("closeVisit").disabled) $("visitDialog").close(); return true; }
   if($("placeDialog").open) {$("placeDialog").close();return true;}
   if(page!=="mapPage") {showPage("mapPage");return true;}
   return false;
+};
+let searchId=0;
+$("searchForm").onsubmit=e=>{
+  e.preventDefault(); const q=$("searchText").value.trim();
+  if(q.length<2) { $("searchStatus").textContent="请输入至少两个字符"; return; }
+  const id=++searchId; $("placeList").replaceChildren(); $("searchStatus").textContent="搜索中…";
+  const local=presets.filter(p=>p.name.includes(q));
+  if(local.length){renderSearchPlaces(local); $("searchStatus").textContent="常用景点";return;}
+  if(window.FieldBridge){FieldBridge.search(q,id);return;}
+  fetchWithTimeout("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(q)+"&count=10&language=zh&format=json").then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>window.onSearch(JSON.stringify({id,data}))).catch(()=>window.onSearch(JSON.stringify({id,error:"搜索失败，可手动选点"})));
+};
+function renderSearchPlaces(places){
+  const list=$("placeList"); list.replaceChildren(); places.forEach(p=>list.append(row(p.name,p.address||coordinateText(p),()=>{$("placeDialog").close();selectPlace(p);},"›")));
+}
+window.onSearch=raw=>{
+  let result; try{result=JSON.parse(raw)}catch(_){return}
+  if(result.id!==searchId)return;
+  const places=(result.data?.results||[]).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)).map(p=>({name:p.name,lat:Math.max(-85,Math.min(85,p.latitude)),lon:p.longitude,address:[p.admin1,p.country].filter(Boolean).join(" · ")}));
+  $("searchStatus").textContent=result.error|| (places.length?"搜索结果":"未找到城市，请尝试其他名称或手动选点");
+  renderSearchPlaces(places);
 };
 updateSave();drawMap();loadWeather();
